@@ -206,7 +206,7 @@ body{margin:0}
 
   <div class="three">
     <div class="panel">
-      <div class="ph"><h2>Semáforo</h2><span class="cap">equilíbrio 6,25</span></div>
+      <div class="ph"><h2>Semáforo</h2><span class="cap">modo lucro desde 22/11</span></div>
       <div class="tb"><table><thead><tr><th>ROI</th><th>Ação</th></tr></thead><tbody>
         <tr><td class="num"><i class="light" style="background:var(--good)"></i><b>≥ 8</b></td><td><span class="tag k-subir">SUBIR</span>&nbsp; +20–30% · 3 dias e &gt;80% usado</td></tr>
         <tr><td class="num"><i class="light" style="background:var(--warn)"></i><b>6,25–8</b></td><td><span class="tag k-segurar">SEGURAR</span>&nbsp; não mexer</td></tr>
@@ -221,7 +221,8 @@ body{margin:0}
         <tr><td>Balanços</td><td class="r num">15 · 22 · 29/11</td></tr>
         <tr><td>Balanço de 22/11</td><td class="r"><span class="tag k-subir">PRECISA POSITIVO</span></td></tr>
         <tr><td>Metas congeladas</td><td class="r num">24–30/11</td></tr>
-        <tr><td>Meta mínima TikTok</td><td class="r num">7 · Birken 3,5</td></tr>
+        <tr><td>Meta mínima TikTok</td><td class="r num">9 · Kit Birken 4,5</td></tr>
+        <tr><td>Ads total por dia</td><td class="r num"><b>≤ R$ 250</b> (BF ≤ R$ 900)</td></tr>
       </tbody></table></div>
     </div>
     <div class="panel">
@@ -257,21 +258,19 @@ const PH=d=>d<=16?"Fase 1 · Consolidar":d<=22?"Fase 2 · Testar e aquecer":d<=2
 const DAYS=[];for(let d=12;d<=30;d++)DAYS.push(d);
 function step(d,m){for(const [a,b,v] of m){if(d>=a&&d<=b)return v}return null}
 const CAMPS=[
- {id:"c_ch",s:"calc",name:"Crazy Horse",b:d=>step(d,[[12,16,120],[17,22,300],[23,26,350],[27,27,500],[28,29,350],[30,30,400]]),
-  t:d=>d<=16?"9":d<=19?"8,5":d<=22?"8*":"7,5*",tn:d=>d<=16?"Não mexer na meta":d<=19?"ROI 9,6 em 17–19/11 · ticket ainda R$ 152":d<=22?"Meta 8 SÓ com preço ≥ R$ 170. Se o desconto continuar, fica 9":"7,5 se ROI ≥ 9 em 20–22 e preço ≥ R$ 170"},
- {id:"c_070",s:"calc",name:"070",b:d=>step(d,[[12,16,80],[17,22,150],[23,26,250],[27,27,400],[28,29,250],[30,30,300]]),
-  t:d=>d<=16?"9":d<=19?"8,5":d<=22?"7,5":"7*",tn:d=>d<=16?"Não mexer na meta":d<=19?"ROI 11,2 usando 1/3 do orçamento":d<=22?"Baixar meta destrava volume (equilíbrio 6,25)":"7 se ROI ≥ 8 em 20–22; senão fica 7,5"},
- {id:"c_bk",s:"calc",name:"Birken avulsa",sub:"FOCO",b:d=>d<17?null:step(d,[[17,22,90],[23,26,130],[27,27,250],[28,30,130]]),t:d=>d<17?"—":d<=19?"4":d<=22?"3,5":"3,5*",tn:d=>d<17?"Entra em 17/11":d<=19?"Só R$ 43 gastos com meta 4 (ROI 1,7)":d<=22?"Meta 3,5 para destravar entrega · equilíbrio 3,3":"ROI ≥ 3,5 mantém · < 3,3 volta para 4"},
- {id:"c_bkk",s:"calc",name:"Kit 2 Birken",sub:"FOCO · criar",b:d=>d<17?null:d<=19?"criar":step(d,[[20,22,90],[23,26,130],[27,27,250],[28,30,130]]),t:d=>d<20?"—":d<=22?"3,5":"3,5*",tn:d=>d<20?"Ainda não criado":"Equilíbrio 3,6 · R$ 38 de lucro antes do ads"},
- {id:"c_as",s:"calc",name:"Asuna",b:d=>d<17?null:60,t:d=>d<17?"—":"atual",tn:()=>"R$ 26 sem venda → pausar se passar de R$ 50"},
- {id:"s_070",s:"shoes",name:"070",b:d=>step(d,[[12,16,60],[17,19,70],[20,26,50],[27,27,70],[28,30,50]]),
-  t:()=>"8,5",tn:d=>d<=19?"ROI 5,7 em 17–19/11":"Mínimo de propósito: o volume do 070 vai para a 2MCalcados · pausar se < 6,25 até 22/11"},
- {id:"p_couro",s:"shopee",name:"Chelsea Couro",sub:"070",b:d=>d<17?null:d<=19?80:d===27?200:120,t:d=>d<17?"—":d<=19?"8,9":"7,5",tn:d=>d<=19?"ROAS 7,7 em 17–19/11":"Meta 7,5 para ganhar volume · < 6,25 por 3 dias volta para 8,9"},
- {id:"p_ch",s:"shopee",name:"Chelsea Café",sub:"Crazy Horse",b:d=>d<=16?100:d===27?150:100,t:d=>d<=16?"11":"9,9",tn:d=>d>=17?"ROAS 4,0 (1 pedido, R$ 45) · gasta ~R$ 15/dia · avaliar em 22/11":"Manter meta 11"},
- {id:"p_luva",s:"shopee",name:"Luva Grip",b:d=>d<17?null:80,t:d=>d<17?"—":"12",tn:()=>"ROAS 7,8 → manter (ticket baixo)"},
- {id:"p_bka",s:"shopee",name:"Birken avulsa",sub:"impulsionando",b:d=>d<17?null:d<=19?90:"pausar",t:d=>d<17?"—":"7",tn:d=>d<=19?"ROAS 3,8 · equilíbrio 6,4 · prejuízo":"Desligar impulsionar e pausar"},
- {id:"p_bk",s:"shopee",name:"Kit 2 Birken",sub:"reativar",b:d=>d<=16?"40 cada":d<=19?"encerrado":step(d,[[20,26,40],[27,27,80],[28,30,40]]),t:d=>d<=16?"8,2":"8",tn:d=>d<=16?"Até R$ 50 gastos em cada":"Equilíbrio 7,7 · com kit a R$ 149 a meta pode ir a 6"},
- {id:"x_calc",s:"calc",name:"Pausar",off:"Kit Carteira · Floater · 302",pz:"Ainda ativas em 19/11 → pausar"},
+ {id:"c_ch",s:"calc",name:"Crazy Horse",b:d=>step(d,[[12,16,120],[17,21,300],[22,26,150],[27,27,300],[28,30,150]]),
+  t:d=>d<=16?"9":d<=19?"8,5":d<=21?"8":"10",tn:d=>d<=21?"Fase anterior":"MODO LUCRO · meta 10 até o preço ≥ R$ 170 estar confirmado nos pedidos; aí pode ir a 9"},
+ {id:"c_070",s:"calc",name:"070",b:d=>step(d,[[12,16,80],[17,21,150],[22,26,120],[27,27,250],[28,30,120]]),
+  t:d=>d<=16?"9":d<=19?"8,5":d<=21?"7,5":"9",tn:d=>d<=21?"Fase anterior":"MODO LUCRO · meta volta para 9"},
+ {id:"c_bkk",s:"calc",name:"Kit 2 Birken",sub:"único Birken com ads",b:d=>d<20?null:d<=21?90:step(d,[[22,26,60],[27,27,120],[28,30,60]]),t:d=>d<20?"—":d<=21?"3,5":"4,5",tn:d=>d<=21?"Fase anterior":"MODO LUCRO · equilíbrio 3,6 → meta 4,5 para sobrar lucro"},
+ {id:"c_bk",s:"calc",name:"Birken avulsa",b:d=>d<17?null:d<=21?90:"pausar",t:d=>d<17||d>21?"—":d<=19?"4":"3,5",tn:d=>d<=21?"Fase anterior":"MODO LUCRO · pausada (lucro por pedido baixo demais)"},
+ {id:"c_as",s:"calc",name:"Asuna",b:d=>d<17?null:d<=21?60:"pausar",t:()=>"—",tn:()=>"Pausar"},
+ {id:"s_070",s:"shoes",name:"070",b:d=>step(d,[[12,16,60],[17,19,70],[20,21,50]])??"pausar",t:d=>d<=21?"8,5":"—",tn:d=>d<=21?"ROI 5,7 em 17–19/11":"MODO LUCRO · 2MShoes sem ads (disputa leilão com a 2MCalcados)"},
+ {id:"p_couro",s:"shopee",name:"Chelsea Couro",sub:"070",b:d=>d<17?null:d<=19?80:d<=21?120:d===27?150:80,t:d=>d<17?"—":d<=19?"8,9":d<=21?"7,5":"9",tn:d=>d<=21?"Fase anterior":"MODO LUCRO · Shopee cobra ~31% → meta 9"},
+ {id:"p_luva",s:"shopee",name:"Luva Grip",b:d=>d<17?null:80,t:d=>d<17?"—":"12",tn:()=>"Manter meta 12"},
+ {id:"p_ch",s:"shopee",name:"Chelsea Café",sub:"Crazy Horse",b:d=>d<=21?100:"pausar",t:d=>d<=16?"11":d<=21?"9,9":"—",tn:d=>d<=21?"ROAS 4,0 em 17–19/11":"MODO LUCRO · pausar"},
+ {id:"p_bk",s:"shopee",name:"Birkens Shopee",sub:"avulsa e kit",b:d=>d<=16?"40 cada":d<=21?"—":"pausar",t:()=>"—",tn:()=>"Pausadas: na Shopee a taxa come a margem da Birken"},
+ {id:"x_calc",s:"calc",name:"Pausar",off:"Kit Carteira · Floater · 302",pz:"Pausar se ainda estiverem ativas"},
  {id:"x_shoes",s:"shoes",name:"Pausadas",off:"Asuna · Carteira · Kit Carteiras · Tiger · Crazy Horse",pz:"Pausadas em 19/11 ✓"},
  {id:"x_sp",s:"shopee",name:"Pausadas",off:"Sneaker"},
 ];
@@ -287,15 +286,15 @@ const A={
 19:[["pausar","all","Novos: R$ 60 sem venda → pausar"],["checar","all","Checar 12h · 18h · 21h"]],
 20:[["preco","calc","CH → R$ 170 ANTES de baixar a meta"],["meta","calc","070 → meta 7,5"],["meta","calc","CH → meta 8 (só com preço ok)"],["meta","calc","Birken avulsa → meta 3,5"],["subir","calc","Criar Kit 2 Birken · meta 3,5 · R$ 90"],["conteudo","all","Afiliados: plano aberto 15% em CH, 070 e Kit Birken até 30/11"],["conteudo","calc","Enviar 20 amostras de Birken a criadores"],["pausar","calc","Pausar 302, Floater, Kit Carteira"],["baixar","shoes","070 → R$ 50/dia"],["meta","shopee","Chelsea Couro → meta 7,5 · R$ 120"],["pausar","shopee","Birken avulsa: desligar impulsionar e pausar"],["meta","shopee","Reativar Kit 2 Birken · meta 8 · R$ 40"]],
 21:[["conteudo","all","2 vídeos/dia por campeão (CH, 070, Kit Birken)"],["conteudo","calc","Convite direto a 30 criadores (colaboração alvo)"],["checar","all","Inscrever produtos nas campanhas de BF (TikTok e Shopee)"],["checar","all","Fornecedor: estoque e numeração para 3x o volume"]],
-22:[["balanco","all","Balanço 2: relatórios 16–22/11"],["pausar","shoes","070 ainda < 6,25 → pausar"],["checar","shopee","Chelsea Café < 6,25 com ≥ R$ 100 → pausar"],["pausar","all","Prejuízo na semana → não baixar metas no dia 23"],["preco","all","Montar ofertas de BF: kits e cupom de seguidor (preço ≥ mínimo)"]],
-23:[["subir","all","Fase 3: orçamentos conforme a tabela"],["meta","calc","070 → 7 se ROI ≥ 8 em 20–22"],["meta","calc","CH → 7,5 se ROI ≥ 9 e preço ≥ R$ 170"],["meta","calc","Birkens: ROI ≥ 3,5 mantém · < 3,3 → meta 4"],["conteudo","all","Spark Ads nos 3 melhores vídeos de afiliado"],["conteudo","all","Afiliados: conteúdo 'vem aí BF'"]],
-24:[["meta","all","Metas congeladas até 30/11"],["subir","all","Orçamentos conforme a tabela"],["checar","all","Checar 12h · 18h · 21h"],["conteudo","all","Seguir 2 vídeos/dia por campeão"]],
-25:[["subir","all","Orçamentos conforme a tabela"],["checar","all","Conferir estoque e numeração"],["conteudo","calc","Agendar LIVE de BF (27/11, 2–3h)"]],
-26:[["preco","all","Promoções agendadas ≥ preço mínimo"],["checar","all","Deixar orçamentos do dia 27 prontos"],["checar","all","Afiliados: confirmar vídeos postando 26–27"]],
-27:[["subir","all","Orçamento de pico"],["conteudo","calc","LIVE de BF com kits e cupom de seguidor"],["checar","all","Checar 9h · 12h · 15h · 18h · 21h"],["subir","all","ROI do dia ≥ 8 e esgotando → +30–50%"],["baixar","all","ROI do dia < 6,25 → voltar ao dia 26"]],
-28:[["baixar","all","Baixar para ~70% do pico"],["checar","all","Checar 12h · 18h · 21h"]],
-29:[["balanco","all","Balanço 3: relatórios 23–29/11"],["checar","all","Checar 12h · 18h · 21h"]],
-30:[["subir","all","Cyber Monday: ~85% do pico"],["checar","all","1/12: voltar à Fase 2 e preparar 12.12"]]
+22:[["balanco","all","Balanço: mandar números do sistema financeiro por loja"],["meta","calc","070 → meta 9 · CH → meta 10"],["pausar","calc","Pausar Birken avulsa e Asuna"],["meta","calc","Kit 2 Birken → meta 4,5 · R$ 60"],["pausar","shoes","Pausar 070 (2MShoes fica sem ads)"],["pausar","shopee","Pausar Chelsea Café e as Birkens"],["meta","shopee","Chelsea Couro → meta 9 · R$ 80"],["conteudo","all","Afiliados: comissão máx. 8% (cancelar os 15%)"],["preco","all","Zero desconto abaixo do mínimo (CH R$ 170 · 070 R$ 155)"]],
+23:[["checar","all","Ads total ≤ R$ 250/dia somando as 3 lojas"],["checar","calc","CH: pedidos novos saindo ≥ R$ 170?"],["checar","all","Inscrever na BF só com preço ≥ mínimo"]],
+24:[["checar","all","Ads total ≤ R$ 250/dia"],["baixar","all","21h: ROI do dia < 8 → −30% no orçamento"]],
+25:[["checar","all","Ads total ≤ R$ 250/dia"],["checar","all","Conferir estoque e numeração"]],
+26:[["preco","all","Promoções da BF ≥ preço mínimo"],["checar","all","Deixar orçamentos do dia 27 prontos"]],
+27:[["subir","all","BF: CH R$ 300 · 070 R$ 250 · Kit Birken R$ 120 · Couro R$ 150"],["checar","all","Checar 12h · 16h · 20h"],["baixar","all","ROI do dia < 8 às 16h → voltar ao orçamento do dia 26"],["conteudo","calc","LIVE com kits (sem desconto extra)"]],
+28:[["baixar","all","Voltar orçamentos ao dia 26"],["checar","all","Checar 21h"]],
+29:[["balanco","all","Balanço 3: lucro da semana no sistema financeiro"],["checar","all","Checar 21h"]],
+30:[["subir","all","Cyber Monday: só repetir a BF se ela deu lucro"],["checar","all","1/12: fechar novembro no sistema financeiro"]]
 };
 const W=[
  ["subir","Esgotou antes das 18h com ROI ≥ 8","+30% na hora"],
@@ -304,8 +303,8 @@ const W=[
  ["segurar","Usou menos de 30% do orçamento","Não subir · pedir vídeos"],
  ["segurar","ROI < 6,25 só hoje","Não mexer · anotar"],
  ["segurar","Vendas caíram após ajuste de preço","Esperar 2 dias"],
- ["segurar","Vontade de mudar a meta","Só 20 e 23/11 · nunca < 7 (Birken: 3,5)"],
- ["cortar","Meta baixou e ROI caiu < 6,25 por 2 dias","Voltar a meta anterior"],
+ ["segurar","Vontade de baixar a meta","Não até 30/11 · só subir"],
+ ["cortar","Gasto do dia passou de R$ 250 (fora a BF)","Baixar orçamentos 30%"],
  ["cortar","ROI < 6,25 por 3 dias (≥ R$ 100)","−30% ou pausar"],
  ["cortar","Prejuízo > R$ 100/dia por 2 dias","Voltar ao degrau anterior"],
  ["cortar","Semana pior que −R$ 400","Parar a escada"],
