@@ -7808,6 +7808,7 @@ function lrCalc(mes, pedidos, ads, custos, hoje){
     d.faturamento += Number(r.faturamento); d.margem += Number(r.margem); d.semCusto += r.sem_custo; d.lojas++;
     const imp = lrDataLocal(r.importado_em);
     if(imp > d.importadoEm) d.importadoEm = imp;
+    if(!d.lidoEm || new Date(r.importado_em) > new Date(d.lidoEm)) d.lidoEm = r.importado_em;
   });
 
   const dias = [];
@@ -7839,6 +7840,9 @@ function lrCalc(mes, pedidos, ads, custos, hoje){
   t.fixo = fixoDia * n;
   t.real = t.posAds - t.fixo;
   t.diasPositivos = ok.filter(d => d.real >= 0).length;
+  // dias pela metade ficam fora das contas, mas o dashboard do Ecommerce Financeiro soma eles
+  const abertos = dias.filter(d => d.parcial && d.posAds !== null);
+  t.parcialPosAds = abertos.length ? abertos.reduce((s,d) => s + d.posAds, 0) : null;
 
   const eq = { mcPct:null, adsPct:null, ticket:null, fatMedio:null, margemMedia:null, adsMedio:null, posAdsMedio:null,
                fatProporcional:null, fatAdsFixo:null, adsMaximo:null, projecao:null };
@@ -8086,7 +8090,7 @@ function lrKpisHTML(r){
       <div class="kpi-foot">${foot}</div>
     </div>`;
   return `<div class="kpi-row">
-    ${kpi('Margem pós-ads', tem ? fmtBRL(r.t.posAds) : '—', tem ? `${r.t.n} dia(s) completo(s) · margem ${fmtBRL(r.t.margem)} − Ads ${fmtBRL(r.t.ads)}` : 'Sem dia completo neste mês', tem ? lrSign(r.t.posAds) : '')}
+    ${kpi('Margem pós-ads', tem ? fmtBRL(r.t.posAds) : '—', (tem ? `${r.t.n} dia(s) fechado(s) · margem ${fmtBRL(r.t.margem)} − Ads ${fmtBRL(r.t.ads)}` : 'Sem dia fechado neste mês') + (r.t.parcialPosAds !== null ? `<br><b>Com o dia em andamento: ${fmtBRL(r.t.posAds + r.t.parcialPosAds)}</b>, como no Ecommerce Financeiro` : ''), tem ? lrSign(r.t.posAds) : '')}
     ${kpi('Custo fixo desses dias', tem ? fmtBRL(r.t.fixo) : '—', `${fmtBRL(r.fixoMensal)} no mês · ${fmtBRL(r.fixoDia)} por dia`)}
     ${kpi('Lucro real', tem ? fmtBRL(r.t.real) : '—', tem ? `${r.t.diasPositivos} de ${r.t.n} dia(s) pagaram a operação` : 'Margem pós-ads − custo fixo', tem ? lrSign(r.t.real) : '')}
     ${kpi('Projeção do mês', r.eq.projecao !== null ? fmtBRL(r.eq.projecao) : '—', `No ritmo médio dos dias completos, em ${r.dim} dias`, lrSign(r.eq.projecao))}
@@ -8190,7 +8194,8 @@ function lrSemanasHTML(r){
 }
 function lrDiasHTML(r){
   if(!r.dias.length) return '<div class="card" style="margin-bottom:20px;"><div class="card-body"><div class="empty-hint">Esse mês ainda não começou.</div></div></div>';
-  const status = d => d.parcial && d.p ? '<span class="badge badge-neutral">Parcial</span>'
+  const lido = ts => { const x = new Date(ts); return lrDM(lrDataLocal(ts)) + ' ' + x.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }); };
+  const status = d => d.parcial && d.p ? `<span class="badge badge-neutral" style="white-space:nowrap;" title="Dia ainda aberto na última leitura: os valores podem mudar">Parcial · lido ${lido(d.p.lidoEm)}</span>`
     : !d.p ? '<span class="badge badge-neutral">Sem pedidos</span>'
     : d.ads === null ? '<span class="badge badge-warning">Falta Ads</span>'
     : d.real >= 0 ? '<span class="badge badge-good">Pagou</span>' : '<span class="badge badge-critical">Não pagou</span>';

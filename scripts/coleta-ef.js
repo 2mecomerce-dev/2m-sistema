@@ -2,12 +2,13 @@
 // Roda DENTRO de uma página de app.ecommercefinanceiro.com.br, com o login
 // que a pessoa já fez. Só lê. Devolve o SQL que grava os dados no Supabase
 // (tabelas fin_pedidos_dia e fin_ads_dia) e os totais para conferência.
-// Janela: os últimos DIAS dias encerrados (até ontem), para pegar também
-// cancelamentos, devoluções e ajustes de Ads que chegam depois.
+// Janela: os últimos DIAS dias, incluindo hoje (parcial; a aba o deixa fora
+// do lucro real até ser lido de novo num dia seguinte). Reler os dias
+// anteriores pega cancelamentos, devoluções e ajustes de Ads que chegam depois.
 await (async (DIAS) => {
   if (location.hostname !== 'app.ecommercefinanceiro.com.br') return { erro: 'PAGINA_ERRADA' };
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const fim = new Date(); fim.setDate(fim.getDate() - 1);
+  const fim = new Date();
   const ini = new Date(fim); ini.setDate(ini.getDate() - (DIAS - 1));
   const de = iso(ini), ate = iso(fim);
   const ler = async url => {
