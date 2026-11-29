@@ -1079,6 +1079,11 @@
   .lr-ads-input.missing-ads{border-color:var(--amber-line); background:var(--amber-soft);}
   .lr-form{display:grid; grid-template-columns:2fr 1.3fr 1fr 1fr 1fr auto; gap:10px; align-items:end; margin-bottom:16px;}
   @media (max-width:1040px){ .lr-form{grid-template-columns:1fr 1fr;} .lr-eq-grid{grid-template-columns:1fr;} }
+  .lr-paste{width:230px;}
+  .lr-setup{background:var(--surface); border:1px solid var(--border); border-radius:var(--r-md); padding:12px 16px; margin-bottom:16px; font-size:12.5px; color:var(--muted);}
+  .lr-setup summary{cursor:pointer; font-weight:700; color:var(--ink);}
+  .lr-setup ol{margin:10px 0 0; padding-left:20px; display:flex; flex-direction:column; gap:8px; line-height:1.6;}
+  .lr-setup a.btn{text-decoration:none; display:inline-block; margin:0 4px;}
   #lrRoot .kpi-num{white-space:nowrap;}
   @media (max-width:640px){ .lr-form{grid-template-columns:1fr;} #lrRoot .kpi-num{font-size:18px; letter-spacing:-.8px;} }
 </style>
@@ -7973,24 +7978,110 @@ async function lrHandleCsv(e){
   const buf = await file.arrayBuffer();
   let texto = new TextDecoder('utf-8').decode(buf);
   if(texto.includes('�')) texto = new TextDecoder('windows-1252').decode(buf);
-  const r = lrParseCsvPedidos(texto);
-  if(r.erro){ showToast(r.erro, 'err'); return; }
-  let msg = `${r.total} pedidos de ${lrDM(r.de)} a ${lrDM(r.ate)} — ${r.lojas.join(', ')}. Isso substitui o que já foi importado dessas lojas nesse período.`;
+  await lrImportar(lrParseCsvPedidos(texto), null, new Date().toISOString());
+}
+/* Grava o resultado do CSV (r) e, quando vier da coleta, também os Ads de cada dia. */
+async function lrImportar(r, ads, coletadoEm){
+  if(r.erro){ showToast(r.erro, 'err'); return false; }
+  let msg = `${r.total} pedidos de ${lrDM(r.de)} a ${lrDM(r.ate)} — ${r.lojas.join(', ')}.`;
+  if(ads) msg += ` Ads de ${ads.length} dia(s): ${fmtBRL(ads.reduce((s,a) => s + a.valor, 0))}.`;
+  msg += ' Isso substitui o que já foi importado nesse período.';
   if(r.semCusto) msg += ` Atenção: ${r.semCusto} pedido(s) sem custo de produto cadastrado no Ecommerce Financeiro, a margem fica maior do que a real.`;
-  if(!(await confirmDialog('Importar pedidos?', msg, 'Importar'))) return;
-  const agora = new Date().toISOString();
+  if(!(await confirmDialog('Importar dados?', msg, 'Importar'))) return false;
   const { data: antigos, error: e1 } = await sb.from('fin_pedidos_dia').select('data,loja').gte('data', r.de).lte('data', r.ate).in('loja', r.lojas);
-  if(e1){ showToast('Não consegui importar: ' + e1.message, 'err'); return; }
-  const { error: e2 } = await sb.from('fin_pedidos_dia').upsert(r.linhas.map(g => ({ ...g, importado_em: agora })), { onConflict:'data,loja' });
-  if(e2){ showToast('Não consegui importar: ' + e2.message, 'err'); return; }
+  if(e1){ showToast('Não consegui importar: ' + e1.message, 'err'); return false; }
+  const { error: e2 } = await sb.from('fin_pedidos_dia').upsert(r.linhas.map(g => ({ ...g, importado_em: coletadoEm })), { onConflict:'data,loja' });
+  if(e2){ showToast('Não consegui importar: ' + e2.message, 'err'); return false; }
   const novas = new Set(r.linhas.map(g => g.data + '|' + g.loja));
   for(const velho of (antigos || []).filter(a => !novas.has(a.data + '|' + a.loja))){
     const { error } = await sb.from('fin_pedidos_dia').delete().eq('data', velho.data).eq('loja', velho.loja);
     if(error){ showToast('Importei, mas não consegui limpar um dia antigo: ' + error.message, 'err'); break; }
   }
+  if(ads && ads.length){
+    const { error } = await sb.from('fin_ads_dia').upsert(ads, { onConflict:'data' });
+    if(error){ await lrReload(); showToast('Pedidos importados, mas não consegui salvar os Ads: ' + error.message, 'err'); return false; }
+  }
   lrState.mes = r.ate.slice(0,7);
   await lrReload();
-  showToast(`Pedidos importados (${lrDM(r.de)} a ${lrDM(r.ate)}). Agora confira os Ads de cada dia.`);
+  showToast(ads ? `Pedidos e Ads importados (${lrDM(r.de)} a ${lrDM(r.ate)})` : `Pedidos importados (${lrDM(r.de)} a ${lrDM(r.ate)}). Agora confira os Ads de cada dia.`);
+  return true;
+}
+
+/* ---------- Coleta direta no Ecommerce Financeiro ----------
+   Esta função vira um favorito do navegador: ela roda DENTRO do site do
+   Ecommerce Financeiro, usando o login que a pessoa já fez lá, lê o CSV de
+   pedidos e o Ads por dia que o dashboard carrega e copia tudo. Nenhuma
+   senha ou sessão passa pelo nosso sistema. Precisa ser autossuficiente
+   (não pode usar nada do restante deste arquivo). */
+async function lrColetorEF(){
+  try{
+    if(location.hostname !== 'app.ecommercefinanceiro.com.br'){ alert('Abra o Ecommerce Financeiro (já logado) e clique no favorito lá.'); return; }
+    const hoje = new Date();
+    const padrao = String(hoje.getMonth()+1).padStart(2,'0') + '/' + hoje.getFullYear();
+    const resp = prompt('Qual mês coletar? (mm/aaaa)', padrao);
+    if(!resp) return;
+    const m = resp.trim().match(/^(\d{1,2})\/(\d{4})$/);
+    if(!m || +m[1] < 1 || +m[1] > 12){ alert('Mês inválido. Use mm/aaaa, ex.: 11/2026'); return; }
+    const mes = m[2] + '-' + m[1].padStart(2,'0');
+    const de = mes + '-01';
+    const ultimo = mes + '-' + String(new Date(+m[2], +m[1], 0).getDate()).padStart(2,'0');
+    const hojeIso = hoje.getFullYear() + '-' + String(hoje.getMonth()+1).padStart(2,'0') + '-' + String(hoje.getDate()).padStart(2,'0');
+    const ate = ultimo > hojeIso ? hojeIso : ultimo;
+    if(de > ate){ alert('Esse mês ainda não começou.'); return; }
+    const ler = async url => {
+      const r = await fetch(url, { credentials:'same-origin' });
+      if(!r.ok || /\/login/.test(r.url)) throw new Error('Faça login de novo no Ecommerce Financeiro e repita.');
+      return r.text();
+    };
+    const csv = await ler('/api/pedidos/exportar?de=' + de + '&ate=' + ate + '&status=todos');
+    const html = await ler('/dashboard?de=' + de + '&ate=' + ate);
+    const marca = '\\"porDia\\":';
+    const i = html.indexOf(marca);
+    if(i < 0) throw new Error('A tela do Ecommerce Financeiro mudou: não achei o Ads por dia. Avise quem cuida do sistema.');
+    const trecho = html.slice(i + marca.length, html.indexOf(']', i) + 1).replace(/\\"/g, '"');
+    const dias = JSON.parse(trecho).map(d => ({ data: String(d.dia).slice(0,10), ads: d.gastoAds, margem: d.resultado }))
+      .filter(d => d.data >= de && d.data <= ate);
+    const pacote = JSON.stringify({ origem:'ecommerce-financeiro', versao:1, coletadoEm:new Date().toISOString(), de, ate, dias, csv });
+    const caixa = document.createElement('div');
+    caixa.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;background:#111;color:#fff;padding:16px 18px;border-radius:14px;font:14px sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.35);max-width:300px';
+    const txt = document.createElement('div');
+    txt.textContent = 'Dados de ' + de.slice(8) + '/' + de.slice(5,7) + ' a ' + ate.slice(8) + '/' + ate.slice(5,7) + ' prontos.';
+    const btn = document.createElement('button');
+    btn.textContent = 'Copiar';
+    btn.style.cssText = 'margin-top:10px;margin-right:8px;padding:8px 18px;border:0;border-radius:8px;background:#4F97AB;color:#fff;font-weight:700;cursor:pointer';
+    btn.onclick = async () => {
+      try{ await navigator.clipboard.writeText(pacote); txt.textContent = 'Copiado! Agora cole (Ctrl+V) na aba Lucro Real.'; btn.remove(); }
+      catch(e){ txt.textContent = 'O navegador bloqueou a cópia. Clique em Copiar de novo.'; }
+    };
+    const fechar = document.createElement('button');
+    fechar.textContent = 'Fechar';
+    fechar.style.cssText = 'margin-top:10px;padding:8px 12px;border:1px solid #555;border-radius:8px;background:transparent;color:#fff;cursor:pointer';
+    fechar.onclick = () => caixa.remove();
+    caixa.append(txt, btn, fechar);
+    document.body.appendChild(caixa);
+  }catch(e){ alert(e.message || 'Não consegui coletar os dados.'); }
+}
+function lrColetorHref(){ return 'javascript:' + encodeURIComponent('(' + lrColetorEF.toString() + ')()'); }
+function lrLerPacote(texto){
+  let p;
+  try{ p = JSON.parse(texto); }catch(e){ return { erro:'O que foi colado não é a coleta do Ecommerce Financeiro. Clique no favorito lá, depois em "Copiar".' }; }
+  if(!p || p.origem !== 'ecommerce-financeiro' || typeof p.csv !== 'string' || !Array.isArray(p.dias)) return { erro:'O que foi colado não é a coleta do Ecommerce Financeiro.' };
+  const r = lrParseCsvPedidos(p.csv);
+  if(r.erro) return r;
+  const dias = p.dias.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d.data) && Number.isFinite(d.ads) && d.ads >= 0);
+  const comPedido = new Set(r.linhas.map(g => g.data));
+  const ads = dias.filter(d => d.ads > 0 || comPedido.has(d.data)).map(d => ({ data:d.data, valor: Math.round(d.ads * 100) / 100 }));
+  // conferência: a margem somada do CSV tem que bater com a do dashboard, dia a dia
+  const margemCsv = {};
+  r.linhas.forEach(g => margemCsv[g.data] = (margemCsv[g.data] || 0) + g.margem);
+  const divergentes = dias.filter(d => Number.isFinite(d.margem) && Math.abs((margemCsv[d.data] || 0) - d.margem) > 1).map(d => d.data);
+  return { r, ads, divergentes, coletadoEm: p.coletadoEm || new Date().toISOString() };
+}
+async function lrColarColeta(texto){
+  const p = lrLerPacote(texto);
+  if(p.erro){ showToast(p.erro, 'err'); return; }
+  const ok = await lrImportar(p.r, p.ads, p.coletadoEm);
+  if(ok && p.divergentes.length) showToast(`Importado, mas a margem de ${p.divergentes.length} dia(s) não bate com o dashboard (${p.divergentes.slice(0,3).map(lrDM).join(', ')}). Colete de novo.`, 'warn');
 }
 
 /* ---------- Ads ---------- */
@@ -8261,10 +8352,19 @@ function lrRender(){
         <button type="button" class="ct-nav-btn" id="lrNext" aria-label="Próximo mês">›</button>
       </div>
       <div class="lr-group">
-        ${lrTip('No Ecommerce Financeiro: Pedidos de venda → escolha o período → filtro de situação em "Todos" → Exportar. Depois envie o arquivo aqui.')}
-        <button type="button" class="btn btn-accent btn-sm" id="lrImport">Importar pedidos (CSV)</button>
+        <input type="text" class="rt-input lr-paste" id="lrColeta" placeholder="Colar coleta aqui (Ctrl+V)" aria-label="Colar a coleta do Ecommerce Financeiro" autocomplete="off">
+        ${lrTip('Plano B, sem o favorito: no Ecommerce Financeiro, Pedidos de venda → escolha o período → situação "Todos" → Exportar. Envie o arquivo aqui e digite o Ads de cada dia.')}
+        <button type="button" class="btn btn-soft btn-sm" id="lrImport">Importar CSV</button>
       </div>
     </div>
+    <details class="lr-setup" ${lrState.pedidos.length ? '' : 'open'}>
+      <summary>Como atualizar os dados do Ecommerce Financeiro</summary>
+      <ol>
+        <li><b>Só uma vez:</b> mostre a barra de favoritos (Ctrl+Shift+B) e arraste este botão para ela: <a class="btn btn-accent btn-sm" id="lrBookmarklet" href="#">Coletar 2M</a> <button type="button" class="btn btn-ghost btn-sm" id="lrCopiarCodigo">ou copiar o código</button></li>
+        <li>Abra o Ecommerce Financeiro, já logado, e clique no favorito <b>Coletar 2M</b>. Escolha o mês e clique em <b>Copiar</b>.</li>
+        <li>Volte aqui, clique no campo <b>Colar coleta aqui</b> e aperte <b>Ctrl+V</b>. Pedidos e Ads entram juntos.</li>
+      </ol>
+    </details>
     ${avisos.length ? `<div class="fornecedor-warn">⚠ ${avisos.join('. ')}.</div>` : ''}
     ${lrKpisHTML(r)}
     ${lrEquilibrioHTML(r)}
@@ -8284,6 +8384,23 @@ function lrAttach(r){
   on('lrPrev', () => lrMudarMes(-1));
   on('lrNext', () => lrMudarMes(1));
   on('lrImport', () => document.getElementById('lrCsvInput').click());
+  const marcador = document.getElementById('lrBookmarklet');
+  if(marcador){
+    marcador.setAttribute('href', lrColetorHref());
+    marcador.addEventListener('click', e => { e.preventDefault(); showToast('Arraste este botão para a barra de favoritos e clique nele dentro do Ecommerce Financeiro', 'warn'); });
+  }
+  on('lrCopiarCodigo', async () => {
+    try{ await navigator.clipboard.writeText(lrColetorHref()); showToast('Código copiado. Crie um favorito e cole no campo URL.'); }
+    catch(e){ showToast('Não consegui copiar o código', 'err'); }
+  });
+  const coleta = document.getElementById('lrColeta');
+  if(coleta){
+    coleta.addEventListener('paste', e => {
+      e.preventDefault();
+      lrColarColeta((e.clipboardData || window.clipboardData).getData('text'));
+    });
+    coleta.addEventListener('input', () => coleta.value = '');
+  }
   on('lrAdsPasteSave', lrSalvarAdsColados);
   on('lrCustoSave', lrSalvarCusto);
   on('lrCustoCancel', () => { lrState.editId = null; lrRender(); });
