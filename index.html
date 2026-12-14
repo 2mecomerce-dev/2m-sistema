@@ -2214,6 +2214,49 @@ function normTxt(s){
   return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
 }
 
+// ── SKU padrão das lojas (desde 13/12/2026): MOD-COR-TAM ──
+// Ex.: CRH-MAR-39, 070-PCV-42, KGP-PRE-ROS, K2CIN-PRE-MAR. O apelido é
+// cadastrado UMA vez por modelo (CRH → CRAZY HORSE) e vale para todas as
+// cores e tamanhos. A etiqueta às vezes quebra o código ("CRH-MAR- 39") ou
+// cola o nome do produto e o rodapé de impostos depois dele.
+const RE_SKU_PADRAO = /(?:^|[^A-Z0-9])([A-Z0-9]{3,5})\s?-\s?([A-Z]{3})\s?-\s?([A-Z0-9]{2,3})(?![A-Z0-9])/;
+function extrairSkuPadrao(t){
+  if(!t) return null;
+  const m = String(t).toUpperCase().match(RE_SKU_PADRAO);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+const CORES_SKU = { PRE:'PRETO', PCV:'PRETO', MAR:'MARROM', MCF:'MARROM', BEG:'BEGE', BRA:'BRANCO',
+  AZU:'AZUL', AZM:'AZUL', CIN:'CINZA', ROS:'ROSA', VER:'VERDE', VRM:'VERMELHO', CAR:'CARAMELO',
+  CAQ:'CAQUI', VIN:'VINHO', NUD:'NUDE', PEB:'PRETO E BRANCO', PMA:'PRETO/MARROM' };
+// Apelido de um SKU: primeiro o SKU exato (códigos antigos), depois o SKU
+// padrão completo e por fim só o código do modelo.
+function apelidoDe(sku){
+  if(!sku) return undefined;
+  if(aliasMap[sku]) return aliasMap[sku];
+  const p = extrairSkuPadrao(sku);
+  if(p) return aliasMap[p] || aliasMap[p.split('-')[0]];
+  return undefined;
+}
+// Chave usada na lista de "Produtos sem apelido": para o SKU padrão é o
+// código do modelo, assim um cadastro só cobre todas as variações.
+function chaveApelido(sku){
+  const p = extrairSkuPadrao(sku);
+  return p ? p.split('-')[0] : sku;
+}
+// Completa cor/tamanho/par de cores a partir do SKU padrão quando a
+// etiqueta não trouxe essa informação legível.
+function completarPeloSku(it){
+  const p = extrairSkuPadrao(it.sku);
+  if(!p) return it;
+  const [, cor, tam] = p.split('-');
+  if((!it.tamanho || it.tamanho === '?') && /^\d{2,3}$/.test(tam)) it.tamanho = tam;
+  if(!it.cor && CORES_SKU[cor]) it.cor = CORES_SKU[cor];
+  if(!it.corPar && APELIDOS_COM_PAR_CORES.includes(apelidoDe(it.sku)) && CORES_SKU[cor]){
+    it.corPar = `${CORES_SKU[cor]}/${CORES_SKU[tam] || CORES_SKU[cor]}`;
+  }
+  return it;
+}
+
 async function extractOrderFromPage(page){
   const tc = await page.getTextContent();
   const items = tc.items.map(it => ({
@@ -2285,7 +2328,16 @@ async function extractOrderFromPage(page){
     // À esquerda da linha "Total" fica o rodapé de impostos, na mesma altura.
     const totalHeaderCell = cand.find(it => Math.abs(it.top - skuTop) <= 5 && normTxt(it.text) === 'TOTAL' && it.x0 < headerX - 3);
     // Código do vendedor vem colado na descrição ("BRK-PRE-44 Sandália...").
-    const limpaSku = t => (t.match(/^[A-Z]{3}-[A-Z]{3}-\s?\d{2}(?!\d)/) || [t])[0];
+    // Tira o rodapé "Conf. Lei 12.741..." que às vezes vem na mesma linha.
+    const limpaSku = t => {
+      const semRodape = t.replace(/\s*Conf\.?\s*Lei\b.*$/i, '').trim();
+      const padrao = extrairSkuPadrao(semRodape);
+      if(padrao) return padrao;
+      // SKU só com o modelo (ex.: cinto "CIN", "K2CIN") seguido do nome.
+      const soModelo = semRodape.match(/^([A-Z0-9]{3,5})(?=\s|$)/);
+      if(soModelo && aliasMap[soModelo[1]]) return soModelo[1];
+      return semRodape;
+    };
     const skuRowCells = cand.filter(it =>
       !(totalHeaderCell && it.x0 <= totalHeaderCell.x0 + 3) &&
       it.x0 < headerX - 3 &&
@@ -2396,7 +2448,7 @@ async function extractOrderFromPage(page){
       const entry = skuVarMap[si.sku + '_' + si.x0];
       const raw = entry.vars.map(it => splitConcat(it.text)).join(' ');
       const { cor, tamanho } = extrairCorTamanho(raw);
-      const corPar = APELIDOS_COM_PAR_CORES.includes(aliasMap[si.sku]) ? extrairParCores(raw) : null;
+      const corPar = APELIDOS_COM_PAR_CORES.includes(apelidoDe(si.sku)) ? extrairParCores(raw) : null;
       return { sku: si.sku, cor, tamanho, qty: entry.qty || 1, descricao: descricaoRaw, corPar };
     });
 
@@ -2424,7 +2476,7 @@ async function extractOrderFromPage(page){
   if(corCells.length <= 1){
     const raw = varCells.map(it => splitConcat(it.text)).join(' ');
     const { cor, tamanho } = extrairCorTamanho(raw);
-    const corPar = APELIDOS_COM_PAR_CORES.includes(aliasMap[sku]) ? extrairParCores(raw) : null;
+    const corPar = APELIDOS_COM_PAR_CORES.includes(apelidoDe(sku)) ? extrairParCores(raw) : null;
     return [{ sku, cor, tamanho, qty, descricao: descricaoRaw, corPar }];
   }
 
@@ -2453,7 +2505,7 @@ async function extractOrderFromPage(page){
     const coresUnicas = [...new Set(resultados.map(r => r.cor).filter(Boolean))];
     const comTamanho = resultados.find(r => r.tamanho !== '?');
     const tamanhoUnico = comTamanho ? comTamanho.tamanho : extrairCorTamanho(varCells.map(it => splitConcat(it.text)).join(' ')).tamanho;
-    const corPar = APELIDOS_COM_PAR_CORES.includes(aliasMap[sku]) && coresUnicas.length > 0 ? coresUnicas.join('/') : null;
+    const corPar = APELIDOS_COM_PAR_CORES.includes(apelidoDe(sku)) && coresUnicas.length > 0 ? coresUnicas.join('/') : null;
     return [{ sku, cor: coresUnicas.join('/'), tamanho: tamanhoUnico, qty, descricao: descricaoRaw, corPar }];
   }
 
@@ -2486,7 +2538,7 @@ async function extractOrdersFromPdf(file){
     const result = await extractOrderFromPage(page);
     if(result){
       // result é sempre um array — 1 item (simples) ou N itens (grupo de variações)
-      const pageItems = result.map(r => ({
+      const pageItems = result.map(r => completarPeloSku({
         sku: r.sku,
         cor: r.cor,
         tamanho: r.tamanho,
@@ -2548,7 +2600,7 @@ function sugerirApelido(descricao){
 }
 
 function buildItemLabel(o){
-  const apelido = aliasMap[o.sku];
+  const apelido = apelidoDe(o.sku);
   if(!apelido) return null;
   if(APELIDOS_SEM_VARIACAO.includes(apelido)){
     return (APELIDOS_COM_PAR_CORES.includes(apelido) && o.corPar) ? `${apelido} ${o.corPar}` : apelido;
@@ -2569,13 +2621,14 @@ function buildOrderedTicket(orders){
       let groupQty = 0;
       const semVariacaoContagem = {}; // "apelido|corPar" → {label, qty}, pra somar repetições (ex: 2x Kit Grip na mesma etiqueta) em vez de listar duplicado
       o.group.forEach(item => {
-        const apelido = aliasMap[item.sku];
+        const apelido = apelidoDe(item.sku);
         if(!apelido){
           const sample = `${item.cor || ''} ${item.tamanho || ''}`.trim();
-          if(!pendingSkus[item.sku]){
-            pendingSkus[item.sku] = { samples: [], descricao: item.descricao || '', sugestao: sugerirApelido(item.descricao) };
+          const chave = chaveApelido(item.sku);
+          if(!pendingSkus[chave]){
+            pendingSkus[chave] = { samples: [], descricao: item.descricao || '', sugestao: sugerirApelido(item.descricao) };
           }
-          pendingSkus[item.sku].samples.push(sample);
+          pendingSkus[chave].samples.push(sample);
           return;
         }
         groupQty += (item.qty || 1);
@@ -2603,14 +2656,15 @@ function buildOrderedTicket(orders){
     }
 
     // ── Entrada simples: um único item ──
-    const apelido = aliasMap[o.sku];
+    const apelido = apelidoDe(o.sku);
     const qty = o.qty || 1;
     if(!apelido){
       const sample = `${o.cor || ''} ${o.tamanho || ''}`.trim();
-      if(!pendingSkus[o.sku]){
-        pendingSkus[o.sku] = { samples: [], descricao: o.descricao || '', sugestao: sugerirApelido(o.descricao) };
+      const chave = chaveApelido(o.sku);
+      if(!pendingSkus[chave]){
+        pendingSkus[chave] = { samples: [], descricao: o.descricao || '', sugestao: sugerirApelido(o.descricao) };
       }
-      for(let k = 0; k < qty; k++) pendingSkus[o.sku].samples.push(sample);
+      for(let k = 0; k < qty; k++) pendingSkus[chave].samples.push(sample);
       return;
     }
     const base = buildItemLabel(o);
@@ -2628,13 +2682,13 @@ function buildModelComposition(orders){
   orders.forEach(o => {
     if(o.group){
       o.group.forEach(item => {
-        const apelido = aliasMap[item.sku];
+        const apelido = apelidoDe(item.sku);
         if(!apelido) return;
         comp[apelido] = (comp[apelido] || 0) + (item.qty || 1);
       });
       return;
     }
-    const apelido = aliasMap[o.sku];
+    const apelido = apelidoDe(o.sku);
     if(!apelido) return;
     comp[apelido] = (comp[apelido] || 0) + (o.qty || 1);
   });
