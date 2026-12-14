@@ -2177,7 +2177,8 @@ function splitConcat(s){
 
 function extrairCorTamanho(raw){
   if(!raw) return { cor: null, tamanho: '?' };
-  const tamMatch = raw.match(/(\d{2,3})(?!\d)/);
+  // Coluna estreita quebra o número em duas linhas ("Preto,4" + "4").
+  const tamMatch = raw.replace(/(,\s*\d)\s+(\d)(?!\d)/, '$1$2').match(/(\d{2,3})(?!\d)/);
   const tamanho = tamMatch ? tamMatch[1] : '?';
   const palavras = (raw.match(/[A-Za-zÀ-ÿ]+/g) || []).map(p => p.toUpperCase());
   let cor = null;
@@ -2281,7 +2282,12 @@ async function extractOrderFromPage(page){
   // produto no campo SKU, na mesma altura do cabeçalho "SKU". Só entra em
   // ação se os métodos 1 e 2 não acharam nenhum código.
   if(allSkuItems.length === 0){
+    // À esquerda da linha "Total" fica o rodapé de impostos, na mesma altura.
+    const totalHeaderCell = cand.find(it => Math.abs(it.top - skuTop) <= 5 && normTxt(it.text) === 'TOTAL' && it.x0 < headerX - 3);
+    // Código do vendedor vem colado na descrição ("BRK-PRE-44 Sandália...").
+    const limpaSku = t => (t.match(/^[A-Z]{3}-[A-Z]{3}-\s?\d{2}(?!\d)/) || [t])[0];
     const skuRowCells = cand.filter(it =>
+      !(totalHeaderCell && it.x0 <= totalHeaderCell.x0 + 3) &&
       it.x0 < headerX - 3 &&
       Math.abs(it.top - skuTop) <= 5 &&
       normTxt(it.text) !== 'SKU' &&
@@ -2293,7 +2299,6 @@ async function extractOrderFromPage(page){
     // num "produto" só, misturando nome+variação de itens diferentes.
     // Usa as células de QTD (uma por produto) como âncora de cada coluna,
     // excluindo a própria coluna "Total" (soma geral, não é um produto).
-    const totalHeaderCell = cand.find(it => Math.abs(it.top - skuTop) <= 5 && normTxt(it.text) === 'TOTAL');
     const qtdCells = qtdHeader
       ? cand.filter(it =>
           it.x0 < headerX - 3 &&
@@ -2310,11 +2315,11 @@ async function extractOrderFromPage(page){
         melhor.cells.push(it);
       });
       grupos.forEach(g => {
-        const skuText = g.cells.map(it => splitConcat(it.text)).join(' ').trim();
+        const skuText = limpaSku(g.cells.map(it => splitConcat(it.text)).join(' ').trim());
         if(skuText) allSkuItems.push({ sku: skuText, x0: g.x0, top: skuTop });
       });
     } else {
-      const skuText = skuRowCells.map(it => splitConcat(it.text)).join(' ').trim();
+      const skuText = limpaSku(skuRowCells.map(it => splitConcat(it.text)).join(' ').trim());
       if(skuText) allSkuItems.push({ sku: skuText, x0: headerX, top: skuTop });
     }
   }
