@@ -2219,11 +2219,12 @@ function normTxt(s){
 // cadastrado UMA vez por modelo (CRH → CRAZY HORSE) e vale para todas as
 // cores e tamanhos. A etiqueta às vezes quebra o código ("CRH-MAR- 39") ou
 // cola o nome do produto e o rodapé de impostos depois dele.
-const RE_SKU_PADRAO = /(?:^|[^A-Z0-9])([A-Z0-9]{3,5})\s?-\s?([A-Z]{3})\s?-\s?([A-Z0-9]{2,3})(?![A-Z0-9])/;
+// O tamanho é opcional: kits sem numeração vêm só com MOD-COR (ex.: K2C-MPR).
+const RE_SKU_PADRAO = /(?:^|[^A-Z0-9])([A-Z0-9]{3,5})\s?-\s?([A-Z]{3})(?:\s?-\s?([A-Z0-9]{2,3}))?(?![A-Z0-9])/;
 function extrairSkuPadrao(t){
   if(!t) return null;
   const m = String(t).toUpperCase().match(RE_SKU_PADRAO);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+  return m ? (m[3] ? `${m[1]}-${m[2]}-${m[3]}` : `${m[1]}-${m[2]}`) : null;
 }
 const CORES_SKU = { PRE:'PRETO', PCV:'PRETO', MAR:'MARROM', MCF:'MARROM', BEG:'BEGE', BRA:'BRANCO',
   AZU:'AZUL', AZM:'AZUL', CIN:'CINZA', ROS:'ROSA', VER:'VERDE', VRM:'VERMELHO', CAR:'CARAMELO',
@@ -2248,7 +2249,7 @@ function chaveApelido(sku){
 function completarPeloSku(it){
   const p = extrairSkuPadrao(it.sku);
   if(!p) return it;
-  const [, cor, tam] = p.split('-');
+  const [, cor, tam = ''] = p.split('-');
   if((!it.tamanho || it.tamanho === '?') && /^\d{2,3}$/.test(tam)) it.tamanho = tam;
   if(!it.cor && CORES_SKU[cor]) it.cor = CORES_SKU[cor];
   if(!it.corPar && APELIDOS_COM_PAR_CORES.includes(apelidoDe(it.sku)) && CORES_SKU[cor]){
